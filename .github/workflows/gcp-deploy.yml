@@ -1,0 +1,202 @@
+name: GCP Deploy Services
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "frontend/**"
+      - "Dockerfile.api"
+      - "Dockerfile.frontend"
+  workflow_dispatch:
+    inputs:
+      deploy_target:
+        description: "Which service to deploy"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - api
+          - frontend
+
+env:
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  GCP_REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+  AR_REGISTRY: ${{ vars.GCP_REGION || 'us-central1' }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/polymarket
+
+jobs:
+  build-api:
+    if: >
+      github.event_name == 'workflow_dispatch' && (inputs.deploy_target == 'all' || inputs.deploy_target == 'api')
+      || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - name: Build & Push API image
+        id: meta
+        run: |
+          IMAGE="${{ env.AR_REGISTRY }}/api:${{ github.sha }}"
+          docker build -t "$IMAGE" -t "${{ env.AR_REGISTRY }}/api:latest" -f Dockerfile.api .
+          docker push "$IMAGE"
+          docker push "${{ env.AR_REGISTRY }}/api:latest"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+  build-frontend:
+    if: >
+      github.event_name == 'workflow_dispatch' && (inputs.deploy_target == 'all' || inputs.deploy_target == 'frontend')
+      || github.event_name == 'push'
+    needs: [deploy-api]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - name: Get API URL
+        id: api_url
+        run: |
+          API_URL=$(gcloud run services describe polymarket-api \
+            --region=${{ env.GCP_REGION }} \
+            --format='value(status.url)' 2>/dev/null || echo "")
+          echo "url=$API_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Build & Push Frontend image
+        id: meta
+        run: |
+          IMAGE="${{ env.AR_REGISTRY }}/frontend:${{ github.sha }}"
+          docker build -t "$IMAGE" -t "${{ env.AR_REGISTRY }}/frontend:latest" \
+            -f Dockerfile.frontend \
+            --build-arg NEXT_PUBLIC_API_URL="${{ steps.api_url.outputs.url }}" .
+          docker push "$IMAGE"
+          docker push "${{ env.AR_REGISTRY }}/frontend:latest"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+  deploy-api:
+    needs: [build-api]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL }}
+
+      - name: Deploy API to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: polymarket-api
+          region: ${{ env.GCP_REGION }}
+          image: ${{ needs.build-api.outputs.image }}
+          flags: >-
+            --allow-unauthenticated
+            --min-instances=0
+            --max-instances=2
+            --memory=512Mi
+            --cpu=1
+            --port=8000
+
+  deploy-frontend:
+    needs: [build-frontend, deploy-api]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL }}
+
+      - name: Get API URL
+        id: api_url
+        run: |
+          API_URL=$(gcloud run services describe polymarket-api \
+            --region=${{ env.GCP_REGION }} \
+            --format='value(status.url)')
+          echo "url=$API_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy Frontend to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: polymarket-frontend
+          region: ${{ env.GCP_REGION }}
+          image: ${{ needs.build-frontend.outputs.image }}
+          flags: >-
+            --allow-unauthenticated
+            --min-instances=0
+            --max-instances=2
+            --memory=256Mi
+            --cpu=1
+            --port=3000
+          env_vars: |
+            API_URL=${{ steps.api_url.outputs.url }}
+            NEXT_PUBLIC_API_URL=${{ steps.api_url.outputs.url }}
+
+  summary:
+    needs: [deploy-api, deploy-frontend]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL }}
+
+      - name: Print service URLs
+        run: |
+          echo "## Deployed Services" >> "$GITHUB_STEP_SUMMARY"
+          API_URL=$(gcloud run services describe polymarket-api \
+            --region=${{ env.GCP_REGION }} --format='value(status.url)' 2>/dev/null || echo "N/A")
+          FE_URL=$(gcloud run services describe polymarket-frontend \
+            --region=${{ env.GCP_REGION }} --format='value(status.url)' 2>/dev/null || echo "N/A")
+          echo "- **API**: $API_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Frontend**: $FE_URL" >> "$GITHUB_STEP_SUMMARY"

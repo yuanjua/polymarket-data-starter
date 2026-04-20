@@ -1,0 +1,17 @@
+.git
+.venv
+__pycache__
+*.pyc
+node_modules
+.next
+data/
+app/.cache
+app/tests
+app/__pycache__
+frontend/node_modules
+frontend/.next
+.terraform
+*.tfstate
+*.tfstate.backup
+minio-data
+clickhouse-data

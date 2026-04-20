@@ -1,0 +1,6 @@
+project_id = "your-gcp-project-id"
+region     = "us-central1"
+
+# Set after building/pushing images to Artifact Registry:
+# api_image      = "us-central1-docker.pkg.dev/your-project/polymarket/api:latest"
+# frontend_image = "us-central1-docker.pkg.dev/your-project/polymarket/frontend:latest"

@@ -1,0 +1,26 @@
+version: 2
+
+models:
+  - name: stg_ticks
+    description: >
+      Silver layer – cleaned tick data with computed spread column.
+      Incremental append from the bronze raw_ticks table.
+      Filters out empty events and epoch-zero timestamps.
+    columns:
+      - name: ts
+        description: Event timestamp (post-2024 only, epoch-zero filtered)
+        tests: [not_null]
+      - name: event
+        description: "Event type: trade, price_change, book, bba"
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['trade', 'price_change', 'book', 'bba']
+      - name: asset_id
+        description: CLOB token ID (unique per outcome)
+        tests: [not_null]
+      - name: market
+        description: Polymarket condition ID (shared across outcomes in neg-risk events)
+        tests: [not_null]
+      - name: spread
+        description: Computed bid-ask spread (best_ask - best_bid), null when bid/ask unavailable

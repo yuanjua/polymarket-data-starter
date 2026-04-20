@@ -1,0 +1,22 @@
+version: 2
+
+sources:
+  - name: polymarket
+    database: polymarket
+    schema: polymarket
+    freshness:
+      warn_after: {count: 1, period: hour}
+      error_after: {count: 6, period: hour}
+    loaded_at_field: ingested_at
+    tables:
+      - name: raw_ticks
+        description: >
+          Bronze layer – raw tick data continuously ingested
+          from the Kafka clob_ticks topic via the ClickHouse Kafka engine.
+        columns:
+          - name: ts
+            tests: [not_null]
+          - name: event
+            tests: [not_null]
+          - name: market
+            tests: [not_null]

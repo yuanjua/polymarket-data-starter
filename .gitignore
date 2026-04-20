@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+*.egg-info/
+
+# Data artifacts (runtime output)
+data/
+*.parquet
+.cache/
+
+# Node
+node_modules/
+.next/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.backup
+terraform.tfvars
+
+# Docker volumes
+minio-data/
+clickhouse-data/
+
+# IDE / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Logs
+.playwright-mcp/
+
+# Env
+.env
+
+# Editor-specific
+AGENTS.md
+.cursor/

@@ -1,0 +1,62 @@
+version: 2
+
+models:
+  - name: market_spread_hourly
+    description: >
+      Gold layer – hourly bid-ask spread statistics per market+asset.
+      Keyed by (market, asset_id) to properly separate outcomes.
+    columns:
+      - name: hour
+        description: Start of the hourly window
+      - name: market
+        description: Polymarket condition ID
+      - name: asset_id
+        description: CLOB token ID (unique per outcome)
+        tests: [not_null]
+      - name: avg_spread
+        description: Mean bid-ask spread for the hour
+      - name: tick_count
+        description: Number of ticks with valid spread data
+        tests: [not_null]
+
+  - name: market_volume_hourly
+    description: >
+      Gold layer – hourly volume and trade statistics per market+asset.
+      Includes both contract volume and dollar volume (price × size).
+    columns:
+      - name: hour
+        description: Start of the hourly window
+        tests: [not_null]
+      - name: market
+        description: Polymarket condition ID
+      - name: asset_id
+        description: CLOB token ID (unique per outcome)
+        tests: [not_null]
+      - name: trade_count
+        description: Number of trade events
+      - name: total_contracts
+        description: Sum of trade sizes (contract count)
+      - name: dollar_volume
+        description: Sum of price × size (dollar value)
+      - name: vwap
+        description: Volume-weighted average price
+
+  - name: market_ohlc_hourly
+    description: >
+      Gold layer – hourly OHLC candles per asset.
+      Computed from trade events only.
+    columns:
+      - name: hour
+        description: Start of the hourly window
+      - name: market
+        description: Polymarket condition ID
+      - name: asset_id
+        description: CLOB token ID
+      - name: open
+        description: First trade price in the hour
+      - name: high
+        description: Highest trade price
+      - name: low
+        description: Lowest trade price
+      - name: close
+        description: Last trade price in the hour

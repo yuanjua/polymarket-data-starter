@@ -1,0 +1,22 @@
+polymarket:
+  target: dev
+  outputs:
+    dev:
+      type: clickhouse
+      host: "{{ env_var('CLICKHOUSE_HOST', 'clickhouse') }}"
+      port: "{{ env_var('CLICKHOUSE_PORT', '8123') | int }}"
+      user: default
+      password: ""
+      schema: polymarket
+      secure: false
+      verify: false
+      connect_timeout: 60
+
+    cloud:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT', '') }}"
+      dataset: "{{ env_var('BQ_DATASET', 'polymarket') }}"
+      threads: 4
+      timeout_seconds: 300
+      location: US
